@@ -1,0 +1,17 @@
+
+N6 - MIDDLEWARE AND API TESTING
+
+Name: Martin Angel Padon
+Section: IV-BSIT B
+
+1. Middleware is a function that processes an HTTP request before it reaches the main route handler. It helps organize and manage the request and response process.
+
+2. In this activity, the logger middleware records the HTTP method, requested URL, and date and time of every request.
+
+3. The JSON header middleware sets the Content-Type of API responses to application/json. This allows the client to recognize that the response contains JSON data.
+
+4. The next() function allows the application to continue to the next middleware or route handler.
+
+5. Middleware is useful because it avoids repeating common tasks in every route. It also makes the code more organized and easier to maintain.
+
+6. I tested the API endpoints using Postman or Thunder Client. I tested GET, GET by ID, POST, PUT, and DELETE requests to verify that the API worked correctly.
