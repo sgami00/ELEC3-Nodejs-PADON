@@ -2,9 +2,9 @@
 # ELEC 3 – Node.js Programming
 
 **Student Name:** YOUR FULL NAME  
-**Section:** IV-BSIT A/B/C  
+**Section:** IV-BSIT B 
 **Course:** ELEC 3 – Node.js  
-**Instructor:** Carl Gustaf Patrik B. Ferrer
+
 
 ## About the Repository
 
