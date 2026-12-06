@@ -6,46 +6,38 @@
 
 const http = require("http");
 
-// SAMPLE STUDENT DATA
+// Sample student records
 let students = [
     { id: 1, name: "Alex Santos", course: "BSIT" },
     { id: 2, name: "Jamie Cruz", course: "BSIT" },
     { id: 3, name: "Taylor Reyes", course: "BSIT" }
 ];
 
-// SEND JSON RESPONSE
+let nextId = 4;
+
+// Send JSON response
 function sendJson(res, statusCode, data) {
     res.writeHead(statusCode, {
         "Content-Type": "application/json; charset=utf-8"
     });
 
-    res.end(JSON.stringify(data));
+    res.end(JSON.stringify(data, null, 2));
 }
 
-// READ REQUEST BODY
+// Read JSON request body
 function readRequestBody(req) {
     return new Promise((resolve, reject) => {
-
         let body = "";
 
         req.on("data", chunk => {
             body += chunk;
-
-            if (body.length > 1000000) {
-                reject(new Error("Request body is too large."));
-                req.destroy();
-            }
         });
 
         req.on("end", () => {
-            if (!body) {
-                return resolve({});
-            }
-
             try {
-                resolve(JSON.parse(body));
-            } catch {
-                reject(new Error("Invalid JSON body."));
+                resolve(body ? JSON.parse(body) : {});
+            } catch (error) {
+                reject(error);
             }
         });
 
@@ -53,141 +45,165 @@ function readRequestBody(req) {
     });
 }
 
-// CREATE HTTP SERVER
+// Create HTTP server
 const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    const pathname = url.pathname;
+    const parts = pathname.split("/").filter(Boolean);
 
-    const url = new URL(
-        req.url,
-        `http://${req.headers.host || "localhost"}`
-    );
-
-    const parts = url.pathname.split("/").filter(Boolean);
-
-    // CHECK API ROUTE
-    if (parts[0] !== "api" || parts[1] !== "students") {
-        return sendJson(res, 404, {
-            message: "Route not found"
+    // GET ALL STUDENTS
+    if (req.method === "GET" && pathname === "/api/students") {
+        return sendJson(res, 200, {
+            success: true,
+            message: "Students retrieved successfully!",
+            total: students.length,
+            students: students
         });
     }
 
-    // GET ALL STUDENTS
-    if (req.method === "GET" && parts.length === 2) {
-        return sendJson(res, 200, students);
-    }
-
-    // ROUTES WITH STUDENT ID
-    if (parts.length === 3) {
-
+    // Check student ID routes
+    if (parts.length === 3 && parts[0] === "api" && parts[1] === "students") {
         const id = Number(parts[2]);
 
-        const index = students.findIndex(
-            student => student.id === id
-        );
-
-        // STUDENT NOT FOUND
-        if (index === -1) {
-            return sendJson(res, 404, {
-                message: "Student not found"
+        if (!Number.isInteger(id) || id <= 0) {
+            return sendJson(res, 400, {
+                success: false,
+                message: "Invalid student ID."
             });
         }
 
-        // GET ONE STUDENT
+        const index = students.findIndex(student => student.id === id);
+
+        // GET STUDENT BY ID
         if (req.method === "GET") {
-            return sendJson(res, 200, students[index]);
+            if (index === -1) {
+                return sendJson(res, 404, {
+                    success: false,
+                    message: "Student not found."
+                });
+            }
+
+            return sendJson(res, 200, {
+                success: true,
+                message: "Student retrieved successfully!",
+                student: students[index]
+            });
         }
 
-        // UPDATE STUDENT
+        // PUT - UPDATE STUDENT
         if (req.method === "PUT") {
+            if (index === -1) {
+                return sendJson(res, 404, {
+                    success: false,
+                    message: "Student not found."
+                });
+            }
+
             try {
                 const body = await readRequestBody(req);
 
                 if (
                     typeof body.name !== "string" ||
-                    typeof body.course !== "string"
+                    typeof body.course !== "string" ||
+                    !body.name.trim() ||
+                    !body.course.trim()
                 ) {
                     return sendJson(res, 400, {
+                        success: false,
                         message: "Name and course are required."
                     });
                 }
 
-                students[index] = {
-                    ...students[index],
-                    name: body.name,
-                    course: body.course
-                };
+                students[index].name = body.name.trim();
+                students[index].course = body.course.trim();
 
                 return sendJson(res, 200, {
-                    message: "Student updated successfully",
+                    success: true,
+                    message: "Student updated successfully!",
                     student: students[index]
                 });
 
             } catch (error) {
                 return sendJson(res, 400, {
-                    message: error.message
+                    success: false,
+                    message: "Invalid JSON format."
                 });
             }
         }
 
         // DELETE STUDENT
         if (req.method === "DELETE") {
+            if (index === -1) {
+                return sendJson(res, 404, {
+                    success: false,
+                    message: "Student not found."
+                });
+            }
 
             const deletedStudent = students.splice(index, 1)[0];
 
             return sendJson(res, 200, {
-                message: "Student deleted successfully",
-                student: deletedStudent
+                success: true,
+                message: "Student deleted successfully!",
+                deletedStudent: deletedStudent,
+                total: students.length
             });
         }
+
+        return sendJson(res, 405, {
+            success: false,
+            message: "Method not allowed."
+        });
     }
 
-    // ADD NEW STUDENT
-    if (req.method === "POST" && parts.length === 2) {
+    // POST - ADD STUDENT
+    if (req.method === "POST" && pathname === "/api/students") {
         try {
             const body = await readRequestBody(req);
 
             if (
                 typeof body.name !== "string" ||
-                typeof body.course !== "string"
+                typeof body.course !== "string" ||
+                !body.name.trim() ||
+                !body.course.trim()
             ) {
                 return sendJson(res, 400, {
+                    success: false,
                     message: "Name and course are required."
                 });
             }
 
-            const nextId = students.length
-                ? Math.max(...students.map(student => student.id)) + 1
-                : 1;
-
             const newStudent = {
-                id: nextId,
-                name: body.name,
-                course: body.course
+                id: nextId++,
+                name: body.name.trim(),
+                course: body.course.trim()
             };
 
             students.push(newStudent);
 
             return sendJson(res, 201, {
-                message: "Student added successfully",
-                student: newStudent
+                success: true,
+                message: "Student added successfully!",
+                student: newStudent,
+                total: students.length
             });
 
         } catch (error) {
             return sendJson(res, 400, {
-                message: error.message
+                success: false,
+                message: "Invalid JSON format."
             });
         }
     }
 
-    // METHOD NOT ALLOWED
-    return sendJson(res, 405, {
-        message: "Method not allowed"
+    // UNKNOWN ROUTE
+    return sendJson(res, 404, {
+        success: false,
+        message: "Route not found."
     });
-
 });
 
-// START SERVER
-const PORT = 8001;
-
-server.listen(PORT, () => {
-    console.log(`N5 API is running at http://localhost:${PORT}`);
+// Start server
+server.listen(8001, () => {
+    console.log("N5 REST-style API is running at http://localhost:8001");
 });

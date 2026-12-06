@@ -1,4 +1,3 @@
-
 // Full Name: Martin Angel Padon
 // Section: IV-BSIT B
 // Activity: N4 - Basic HTTP Server
