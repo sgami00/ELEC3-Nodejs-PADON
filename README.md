@@ -1,7 +1,7 @@
 
 # ELEC 3 – Node.js Programming
 
-**Student Name:** YOUR FULL NAME  
+**Student Name:** MARTIN ANGEL S. PADON  
 **Section:** IV-BSIT B 
 **Course:** ELEC 3 – Node.js  
 
