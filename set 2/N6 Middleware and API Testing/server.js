@@ -6,25 +6,35 @@
 
 const http = require("http");
 
-// SAMPLE STUDENT DATA
+// ======================================
+// STUDENT RECORDS
+// ======================================
+
 let students = [
     { id: 1, name: "Alex Santos", course: "BSIT" },
     { id: 2, name: "Jamie Cruz", course: "BSIT" },
     { id: 3, name: "Taylor Reyes", course: "BSIT" }
 ];
 
-// LOGGER MIDDLEWARE
+let nextId = 4;
+
+// ======================================
+// MIDDLEWARE 1: LOGGER
+// ======================================
+
 function loggerMiddleware(req, res, next) {
     const dateTime = new Date().toLocaleString();
 
-    console.log(
-        `[${dateTime}] ${req.method} ${req.url}`
-    );
+    console.log("--------------------------------");
+    console.log(`[${dateTime}] ${req.method} ${req.url}`);
 
     next();
 }
 
-// JSON HEADER MIDDLEWARE
+// ======================================
+// MIDDLEWARE 2: JSON HEADER
+// ======================================
+
 function jsonHeaderMiddleware(req, res, next) {
     res.setHeader(
         "Content-Type",
@@ -34,94 +44,102 @@ function jsonHeaderMiddleware(req, res, next) {
     next();
 }
 
-// MIDDLEWARE RUNNER
-function runMiddleware(req, res, middlewares, finalHandler) {
+// ======================================
+// RUN MIDDLEWARE
+// ======================================
+
+function runMiddleware(req, res, middleware, finalHandler) {
     let index = 0;
 
     function next() {
-        if (index < middlewares.length) {
-            const middleware = middlewares[index++];
-            middleware(req, res, next);
+        if (index < middleware.length) {
+            const currentMiddleware = middleware[index++];
+            currentMiddleware(req, res, next);
         } else {
-            finalHandler(req, res);
+            finalHandler();
         }
     }
 
     next();
 }
 
+// ======================================
 // SEND JSON RESPONSE
+// ======================================
+
 function sendJson(res, statusCode, data) {
     res.writeHead(statusCode);
     res.end(JSON.stringify(data, null, 2));
 }
 
+// ======================================
 // READ REQUEST BODY
+// ======================================
+
 function readRequestBody(req) {
     return new Promise((resolve, reject) => {
         let body = "";
 
         req.on("data", chunk => {
-            body += chunk;
-
-            if (body.length > 1000000) {
-                reject(new Error("Request body is too large."));
-                req.destroy();
-            }
+            body += chunk.toString();
         });
 
         req.on("end", () => {
-            if (!body) {
-                return resolve({});
+            console.log("RECEIVED BODY:", body);
+
+            if (!body.trim()) {
+                return reject(new Error("Request body is empty."));
             }
 
             try {
-                resolve(JSON.parse(body));
-            } catch {
-                reject(new Error("Invalid JSON body."));
+                const data = JSON.parse(body);
+                resolve(data);
+            } catch (error) {
+                console.log("JSON PARSE ERROR:", error.message);
+                reject(error);
             }
         });
 
-        req.on("error", reject);
+        req.on("error", error => {
+            reject(error);
+        });
     });
 }
 
-// API ROUTE HANDLER
+// ======================================
+// ROUTE HANDLER
+// ======================================
+
 async function routeHandler(req, res) {
-    const url = new URL(
-        req.url,
-        `http://${req.headers.host || "localhost"}`
-    );
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    const pathname = url.pathname;
+    const parts = pathname.split("/").filter(Boolean);
 
-    const parts = url.pathname.split("/").filter(Boolean);
-
-    // CHECK API ROUTE
-    if (parts[0] !== "api" || parts[1] !== "students") {
-        return sendJson(res, 404, {
-            success: false,
-            message: "Route not found"
-        });
-    }
-
+    // ==================================
     // GET ALL STUDENTS
-    if (req.method === "GET" && parts.length === 2) {
+    // ==================================
+
+    if (req.method === "GET" && pathname === "/api/students") {
         return sendJson(res, 200, {
             success: true,
-            message: "Students retrieved successfully",
+            message: "Students retrieved successfully!",
             total: students.length,
             students: students
         });
     }
 
-    // POST - ADD NEW STUDENT
-    if (req.method === "POST" && parts.length === 2) {
+    // ==================================
+    // POST - ADD STUDENT
+    // ==================================
+
+    if (req.method === "POST" && pathname === "/api/students") {
         try {
             const body = await readRequestBody(req);
 
             if (
                 typeof body.name !== "string" ||
-                !body.name.trim() ||
                 typeof body.course !== "string" ||
+                !body.name.trim() ||
                 !body.course.trim()
             ) {
                 return sendJson(res, 400, {
@@ -130,12 +148,8 @@ async function routeHandler(req, res) {
                 });
             }
 
-            const nextId = students.length
-                ? Math.max(...students.map(student => student.id)) + 1
-                : 1;
-
             const newStudent = {
-                id: nextId,
+                id: nextId++,
                 name: body.name.trim(),
                 course: body.course.trim()
             };
@@ -147,51 +161,79 @@ async function routeHandler(req, res) {
             return sendJson(res, 201, {
                 success: true,
                 message: "Student added successfully!",
-                student: newStudent
+                student: newStudent,
+                total: students.length
             });
 
         } catch (error) {
             return sendJson(res, 400, {
                 success: false,
-                message: error.message
+                message: "Invalid JSON format.",
+                error: error.message
             });
         }
     }
 
-    // ROUTES WITH STUDENT ID
-    if (parts.length === 3) {
+    // ==================================
+    // CHECK STUDENT ID
+    // ==================================
+
+    if (
+        parts.length === 3 &&
+        parts[0] === "api" &&
+        parts[1] === "students"
+    ) {
         const id = Number(parts[2]);
+
+        if (!Number.isInteger(id) || id <= 0) {
+            return sendJson(res, 400, {
+                success: false,
+                message: "Invalid student ID."
+            });
+        }
 
         const index = students.findIndex(
             student => student.id === id
         );
 
-        // STUDENT NOT FOUND
-        if (index === -1) {
-            return sendJson(res, 404, {
-                success: false,
-                message: "Student not found"
-            });
-        }
+        // ==============================
+        // GET STUDENT BY ID
+        // ==============================
 
-        // GET ONE STUDENT
         if (req.method === "GET") {
+            if (index === -1) {
+                return sendJson(res, 404, {
+                    success: false,
+                    message: "Student not found."
+                });
+            }
+
             return sendJson(res, 200, {
                 success: true,
-                message: "Student retrieved successfully",
+                message: "Student retrieved successfully!",
                 student: students[index]
             });
         }
 
+        // ==============================
         // PUT - UPDATE STUDENT
+        // ==============================
+
         if (req.method === "PUT") {
+            if (index === -1) {
+                return sendJson(res, 404, {
+                    success: false,
+                    message: "Student not found."
+                });
+            }
+
             try {
                 const body = await readRequestBody(req);
 
                 if (
                     typeof body.name !== "string" ||
-                    !body.name.trim() ||
                     typeof body.course !== "string" ||
+                    !body.name.trim() ||
                     !body.course.trim()
                 ) {
                     return sendJson(res, 400, {
@@ -200,11 +242,8 @@ async function routeHandler(req, res) {
                     });
                 }
 
-                students[index] = {
-                    ...students[index],
-                    name: body.name.trim(),
-                    course: body.course.trim()
-                };
+                students[index].name = body.name.trim();
+                students[index].course = body.course.trim();
 
                 console.log("STUDENT UPDATED:", students[index]);
 
@@ -217,13 +256,24 @@ async function routeHandler(req, res) {
             } catch (error) {
                 return sendJson(res, 400, {
                     success: false,
-                    message: error.message
+                    message: "Invalid JSON format.",
+                    error: error.message
                 });
             }
         }
 
-        // DELETE - REMOVE STUDENT
+        // ==============================
+        // DELETE STUDENT
+        // ==============================
+
         if (req.method === "DELETE") {
+            if (index === -1) {
+                return sendJson(res, 404, {
+                    success: false,
+                    message: "Student not found."
+                });
+            }
+
             const deletedStudent = students.splice(index, 1)[0];
 
             console.log("STUDENT DELETED:", deletedStudent);
@@ -231,49 +281,63 @@ async function routeHandler(req, res) {
             return sendJson(res, 200, {
                 success: true,
                 message: "Student deleted successfully!",
-                deletedStudent: deletedStudent
+                deletedStudent: deletedStudent,
+                total: students.length
             });
         }
+
+        return sendJson(res, 405, {
+            success: false,
+            message: "Method not allowed."
+        });
     }
 
-    // METHOD NOT ALLOWED
-    return sendJson(res, 405, {
+    // ==================================
+    // UNKNOWN ROUTE
+    // ==================================
+
+    return sendJson(res, 404, {
         success: false,
-        message: "Method not allowed"
+        message: "Route not found."
     });
 }
 
-// CREATE SERVER
-const server = http.createServer((req, res) => {
-    runMiddleware(
-        req,
-        res,
-        [
-            loggerMiddleware,
-            jsonHeaderMiddleware
-        ],
-        (request, response) => {
-            routeHandler(request, response).catch(error => {
-                console.error(error);
+// ======================================
+// CREATE HTTP SERVER
+// ======================================
 
-                if (!response.headersSent) {
-                    sendJson(response, 500, {
-                        success: false,
-                        message: "Internal server error"
-                    });
-                } else {
-                    response.end();
-                }
-            });
-        }
-    );
+const server = http.createServer((req, res) => {
+
+    const middleware = [
+        loggerMiddleware,
+        jsonHeaderMiddleware
+    ];
+
+    runMiddleware(req, res, middleware, () => {
+
+        routeHandler(req, res).catch(error => {
+            console.error("SERVER ERROR:", error);
+
+            if (!res.headersSent) {
+                sendJson(res, 500, {
+                    success: false,
+                    message: "Internal server error."
+                });
+            } else if (!res.writableEnded) {
+                res.end();
+            }
+        });
+
+    });
 });
 
+// ======================================
 // START SERVER
-const PORT = 8002;
+// ======================================
 
-server.listen(PORT, () => {
-    console.log(
-        `N6 API with Middleware is running at http://localhost:${PORT}`
-    );
+server.listen(8002, () => {
+    console.log("--------------------------------");
+    console.log("N6 API with Middleware is running!");
+    console.log("http://localhost:8002");
+    console.log("--------------------------------");
 });
